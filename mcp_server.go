@@ -6,8 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/mark3labs/mcp-go/server"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type SearchArgs struct {
@@ -15,8 +14,8 @@ type SearchArgs struct {
 	Provider string `json:"provider"`
 }
 
-func mcpHandler(ctx context.Context, request mcp.CallToolRequest, args SearchArgs) (*mcp.CallToolResult, error) {
-	provider := args.Provider
+func mcpHandler(ctx context.Context, cc *mcp.ServerSession, params *mcp.CallToolParamsFor[SearchArgs]) (*mcp.CallToolResultFor[any], error) {
+	provider := params.Arguments.Provider
 	if provider == "" {
 		if len(config.EnabledProviders) > 0 {
 			provider = config.EnabledProviders[0]
@@ -25,52 +24,58 @@ func mcpHandler(ctx context.Context, request mcp.CallToolRequest, args SearchArg
 		}
 	}
 
-	results := runQuery(args.Query, provider)
+	results := runQuery(params.Arguments.Query, provider)
 
 	jsonResults, err := json.Marshal(results)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal search results: %w", err)
 	}
 
-	return &mcp.CallToolResult{
+	return &mcp.CallToolResultFor[any]{
 		Content: []mcp.Content{
-			mcp.TextContent{
-				Type: "text",
+			&mcp.TextContent{
 				Text: string(jsonResults),
 			},
 		},
 	}, nil
 }
 
-func setupMCPServer(httpServer *http.Server, mux *http.ServeMux) {
-	mcpServer := server.NewMCPServer("seargo", "0.1.0")
+func setupMCPServer(mux *http.ServeMux) {
+	mcpServer := mcp.NewServer("seargo", "0.1.0", nil)
 
-	tool := mcp.NewTool(
+	providerNames := make([]any, 0, len(providersMap))
+	for k := range providersMap {
+		providerNames = append(providerNames, k)
+	}
+
+	tool := mcp.NewServerTool(
 		"search",
-		mcp.WithDescription("Performs a search query across multiple providers."),
-		mcp.WithString("query",
-			mcp.Required(),
-			mcp.Description("The search query string"),
-		),
-		mcp.WithString("provider",
-			mcp.Description("The single provider to query (e.g., 'duckduckgo', 'brave', 'bing). Defaults to Bing."),
+		"Performs a search query across multiple providers.",
+		mcpHandler,
+		mcp.Input(
+			mcp.Property(
+				"query",
+				mcp.Description("The search query string"),
+				mcp.Required(true),
+			),
+			mcp.Property(
+				"provider",
+				mcp.Description("The single provider to query (e.g., 'duckduckgo', 'brave', 'bing). Defaults to Bing."),
+				mcp.Enum(providerNames...),
+				mcp.Required(false),
+			),
 		),
 	)
+	mcpServer.AddTools(tool)
 
-	mcpServer.AddTool(tool, mcp.NewTypedToolHandler(mcpHandler))
-
-	sseServer := server.NewSSEServer(
-		mcpServer,
-		server.WithBaseURL(config.BaseURL),
-		server.WithHTTPServer(httpServer),
-	)
+	sseServer := mcp.NewSSEHandler(func(request *http.Request) *mcp.Server {
+		return mcpServer
+	})
 	mux.Handle("/sse", sseServer)
 	mux.Handle("/message", sseServer)
 
-	streamableHttpServer := server.NewStreamableHTTPServer(
-		mcpServer,
-		server.WithStreamableHTTPServer(httpServer),
-		server.WithStateLess(true),
-	)
+	streamableHttpServer := mcp.NewStreamableHTTPHandler(func(request *http.Request) *mcp.Server {
+		return mcpServer
+	}, nil)
 	mux.Handle("/mcp", streamableHttpServer)
 }

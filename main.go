@@ -15,7 +15,7 @@ func main() {
 		Handler: mux,
 	}
 
-	setupMCPServer(httpServer, mux)
+	setupMCPServer(mux)
 	setupWebServer(mux)
 
 	log.Printf("Server listening on %s", httpServer.Addr)
