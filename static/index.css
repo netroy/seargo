@@ -40,9 +40,13 @@ body.search-page {
   max-width: 800px;
 }
 
+.search-form, .results-container {
+  margin-left: 40px;
+}
+
 .search-form {
   margin-bottom: 20px;
-  margin-left: 40px;
+  display: flex;
 }
 
 .search-form .logo {
@@ -85,6 +89,10 @@ body.search-page {
 }
 
 @media (max-width: 600px) {
+  .search-form, .results-container {
+    margin-left: 0px;
+  }
+
   .info-container {
       justify-content: flex-start;
   }
@@ -98,7 +106,6 @@ body.search-page {
 
 .results-container {
   margin-top: 20px;
-  margin-left: 40px;
 }
 
 .result-card {
