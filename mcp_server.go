@@ -48,7 +48,7 @@ func setupMCPServer(mux *http.ServeMux) {
 		providerNames = append(providerNames, k)
 	}
 
-	tool := mcp.NewServerTool(
+	searchTool := mcp.NewServerTool(
 		"search",
 		"Performs a search query across multiple providers.",
 		mcpHandler,
@@ -60,13 +60,33 @@ func setupMCPServer(mux *http.ServeMux) {
 			),
 			mcp.Property(
 				"provider",
-				mcp.Description("The single provider to query (e.g., 'duckduckgo', 'brave', 'bing). Defaults to Bing."),
+				mcp.Description("The single provider to query (e.g., 'duckduckgo', 'brave', 'bing'). Defaults to Bing."),
 				mcp.Enum(providerNames...),
 				mcp.Required(false),
 			),
 		),
 	)
-	mcpServer.AddTools(tool)
+	mcpServer.AddTools(searchTool)
+
+	readURLTool := mcp.NewServerTool(
+		"read_url",
+		"Fetches and extracts readable content from a URL.",
+		readURLHandler,
+		mcp.Input(
+			mcp.Property(
+				"url",
+				mcp.Description("The URL to read content from"),
+				mcp.Required(true),
+			),
+			mcp.Property(
+				"format",
+				mcp.Description("Output format: 'plain' or 'markdown'. Defaults to 'markdown'."),
+				mcp.Enum("plain", "markdown"),
+				mcp.Required(false),
+			),
+		),
+	)
+	mcpServer.AddTools(readURLTool)
 
 	sseServer := mcp.NewSSEHandler(func(request *http.Request) *mcp.Server {
 		return mcpServer
